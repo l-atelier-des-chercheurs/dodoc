@@ -5512,6 +5512,23 @@ https://github.com/highlightjs/highlight.js/issues/2277`),ne=le,pe=_e),ae===void
 .media figcaption {
   break-before: avoid;
 }
+/* An image taller than the page area can never fit: paged.js then leaves a
+   blank page and lets it overflow. Cap it to the page area (keeping ratio),
+   minus room for the caption. Skipped when a size is set by hand.
+   Can be overridden in custom styles with --media-max-height. */
+.book .media:not(.full-page):not([style*="--media-width"]):not([style*="--media-height"]) img:not([style*="--media-width"]):not([style*="--media-height"]) {
+  max-height: var(
+    --media-max-height,
+    calc(
+      var(--pagedjs-pagebox-height) - var(--pagedjs-margin-top) -
+        var(--pagedjs-margin-bottom) - var(--pagedjs-footnotes-height, 0px) -
+        var(--media-caption-reserve, 0px)
+    )
+  );
+}
+.book .media:has(figcaption) img {
+  --media-caption-reserve: 4em;
+}
 .media._isqrcode {
   display: flex;
   align-items: center;
