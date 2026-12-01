@@ -343,6 +343,25 @@ export default {
               `,
         },
         {
+          key: "audio_montage",
+          summary: "audio_montage_summary",
+          show_instructions: false,
+
+          instructions: "audio_montage_instructions",
+
+          icon: `
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 201 201">
+                  <g>
+                    <rect x="38.5" y="58" width="90" height="36" style="fill: #fff"/>
+                    <path d="M44.5,76h4M50.5,70v12M56.5,64v24M62.5,72v8M68.5,66v20M74.5,74v4M80.5,68v16M86.5,62v28M92.5,71v10M98.5,76h4M104.5,69v14M110.5,65v22M116.5,73v6M122.5,76h0" style="fill: none;stroke: #353535;stroke-linecap: round;stroke-width: 3px"/>
+                    <rect x="72.5" y="107" width="90" height="36" style="fill: #fff"/>
+                    <path d="M78.5,125h4M84.5,117v16M90.5,121v8M96.5,113v24M102.5,119v12M108.5,123v4M114.5,115v20M120.5,120v10M126.5,112v26M132.5,118v14M138.5,122v6M144.5,116v18M150.5,121v8M156.5,125h0" style="fill: none;stroke: #353535;stroke-linecap: round;stroke-width: 3px"/>
+                    <line x1="100.5" y1="44" x2="100.5" y2="157" style="fill: none;stroke: #fff;stroke-miterlimit: 10;stroke-width: 2px"/>
+                  </g>
+                </svg>
+              `,
+        },
+        {
           key: "qr_code",
           summary: "qr_code_summary",
           show_instructions: false,

@@ -889,6 +889,23 @@ export default {
   mix_audio_and_video_instructions:
     "This recipe takes a video and an audio track. It adds or replaces the video's soundtrack with the selected one.<br> Accepted media: a video and an audio track.<br>Will create a new video of the duration of the longest media.",
 
+  audio_montage: "Audio montage",
+  audio_montage_summary: "Arrange and mix several sounds on a timeline.",
+  audio_montage_instructions:
+    "This recipe lets you place several sounds on a timeline, trim them, adjust their volume and add fades. The montage is shared in real time with other participants.<br> Accepted media: sounds.<br>Will create a new sound.",
+  audio_montage_mode_cursor: "Click in a track to move the playhead.",
+  audio_montage_mode_shift: "Drag a track left or right to move it in time.",
+  audio_montage_mode_select:
+    "Select a passage in a track, then click “keep selection” to cut the rest.",
+  audio_montage_mode_fadein: "Click in a track to set where the fade in ends.",
+  audio_montage_mode_fadeout:
+    "Click in a track to set where the fade out starts.",
+  cursor: "Cursor",
+  fade_in: "Fade in",
+  fade_out: "Fade out",
+  zoom_in: "Zoom in",
+  keep_selection: "Keep selection",
+  failed_to_load_audio: "One or more sounds could not be loaded.",
   qr_code: "QR code",
   qr_code_summary: "Create a QR code from a text or a link.",
 

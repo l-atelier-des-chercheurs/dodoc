@@ -627,6 +627,27 @@ Lascia il campo vuoto per rendere l'accesso aperto a tuttə. `,
   mix_audio_and_video_instructions:
     "Questa ricetta prende un video e una traccia audio. Aggiunge o sostituisce la colonna sonora del video con quella selezionata.<br> Media accettati: un video e una traccia sonora.<br>Creerà un nuovo video della lunghezza dell'elemento multimediale più lungo.",
 
+  audio_montage: "Montaggio audio",
+  audio_montage_summary: "Assembla e mixa più suoni su una timeline.",
+  audio_montage_instructions:
+    "Questa ricetta permette di posizionare più suoni su una timeline, tagliarli, regolarne il volume e aggiungere dissolvenze. Il montaggio è condiviso in tempo reale con gli altri partecipanti.<br> Media accettati: suoni.<br>Creerà un nuovo suono.",
+  audio_montage_mode_cursor:
+    "Clicca in una traccia per spostare la testina di lettura.",
+  audio_montage_mode_shift:
+    "Trascina una traccia a sinistra o a destra per spostarla nel tempo.",
+  audio_montage_mode_select:
+    "Seleziona un passaggio in una traccia, poi clicca su “mantieni la selezione” per tagliare il resto.",
+  audio_montage_mode_fadein:
+    "Clicca in una traccia per definire la fine della dissolvenza in entrata.",
+  audio_montage_mode_fadeout:
+    "Clicca in una traccia per definire l’inizio della dissolvenza in uscita.",
+  cursor: "Cursore",
+  fade_in: "Dissolvenza in entrata",
+  fade_out: "Dissolvenza in uscita",
+  zoom_in: "Ingrandisci",
+  zoom_out: "Riduci",
+  keep_selection: "Mantieni la selezione",
+  failed_to_load_audio: "Impossibile caricare uno o più suoni.",
   qr_code: "Codice QR",
   qr_code_summary: "Crea un codice QR da un testo o da un link.",
 

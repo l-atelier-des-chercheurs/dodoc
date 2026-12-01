@@ -701,6 +701,26 @@ export default {
   mix_audio_and_video_instructions:
     "Cette recette prend une vidéo et une piste audio. Elle ajoute ou remplace la bande sonore de la vidéo avec celle qui est sélectionnée.<br> Médias acceptés : une vidéo et une piste sonore.<br>Créera une nouvelle vidéo de la durée du plus long média.",
 
+  audio_montage: "Montage audio",
+  audio_montage_summary: "Assembler et mixer plusieurs sons sur une timeline.",
+  audio_montage_instructions:
+    "Cette recette permet de placer plusieurs sons sur une timeline, de les recouper, de régler leur volume et d’ajouter des fondus. Le montage est partagé en temps réel avec les autres participants.<br> Médias acceptés : des sons.<br>Créera un nouveau son.",
+  audio_montage_mode_cursor:
+    "Cliquez dans une piste pour placer la tête de lecture.",
+  audio_montage_mode_shift:
+    "Glissez une piste vers la gauche ou la droite pour la déplacer dans le temps.",
+  audio_montage_mode_select:
+    "Sélectionnez un passage dans une piste puis cliquez sur « garder la sélection » pour couper le reste.",
+  audio_montage_mode_fadein:
+    "Cliquez dans une piste pour définir la fin du fondu d’entrée.",
+  audio_montage_mode_fadeout:
+    "Cliquez dans une piste pour définir le début du fondu de sortie.",
+  cursor: "Curseur",
+  fade_in: "Fondu d’entrée",
+  fade_out: "Fondu de sortie",
+  zoom_in: "Zoomer",
+  keep_selection: "Garder la sélection",
+  failed_to_load_audio: "Impossible de charger un ou plusieurs sons.",
   qr_code: "Code QR",
   qr_code_summary: "Créer un code QR à partir d’un texte ou d’un lien.",
 

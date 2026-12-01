@@ -370,6 +370,30 @@
                     },
                     "image_duration": {
                       "type": "number"
+                    },
+                    "start_time": {
+                      "type": "number"
+                    },
+                    "cue_in": {
+                      "type": "number"
+                    },
+                    "cue_out": {
+                      "type": "number"
+                    },
+                    "gain": {
+                      "type": "number"
+                    },
+                    "muted": {
+                      "type": "boolean"
+                    },
+                    "solo": {
+                      "type": "boolean"
+                    },
+                    "fade_in": {
+                      "type": "number"
+                    },
+                    "fade_out": {
+                      "type": "number"
                     }
                   }
                 }

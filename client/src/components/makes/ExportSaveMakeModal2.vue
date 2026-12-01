@@ -13,7 +13,7 @@
           />
         </div>
 
-        <div>
+        <div v-if="show_quality_options">
           <DLabel :str="$t('quality')" />
           <div class="">
             <SelectField2
@@ -127,6 +127,10 @@ export default {
     reference_media: Object,
     possible_formats: Array,
     allow_disable_audio: Boolean,
+    show_quality_options: {
+      type: Boolean,
+      default: true,
+    },
     default_resolution_preset: {
       type: String,
       default: "source",

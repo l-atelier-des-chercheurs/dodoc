@@ -44,6 +44,11 @@
         v-else-if="make.type === 'video_assemblage'"
         :make="make"
       />
+      <AudioMontage
+        v-else-if="make.type === 'audio_montage'"
+        :make="make"
+        :can_edit="can_edit"
+      />
       <QrCode v-else-if="make.type === 'qr_code'" :make="make" />
     </div>
   </div>
@@ -68,6 +73,7 @@ export default {
       import("@/components/makes/MakeStopmotionAnimation.vue"),
     MixAudioAndImageOrVideo: () =>
       import("@/components/makes/MixAudioAndImageOrVideo.vue"),
+    AudioMontage: () => import("@/components/makes/AudioMontage.vue"),
     QrCode: () => import("@/components/makes/QrCode.vue"),
   },
   provide() {
@@ -106,7 +112,9 @@ export default {
     meta_filenames_already_present() {
       if (!this.make) return [];
       if (
-        ["stopmotion_animation", "video_assemblage"].includes(this.make.type)
+        ["stopmotion_animation", "video_assemblage", "audio_montage"].includes(
+          this.make.type
+        )
       ) {
         const sections = this.getSectionsWithProps({
           publication: this.make,
