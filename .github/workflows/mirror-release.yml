@@ -5,19 +5,17 @@
 # published by hand), or by hand with a tag to retry / mirror an older release.
 # Pre-releases (flagged as such, or a tag containing "-") and drafts are skipped.
 #
-# Upload is add-only over SFTP (lftp): nothing on the server is ever deleted, since
-# /dodoc/ also archives older versions. Each file is sent as "<name>.part" then
-# renamed, so a half-uploaded file is never visible under its real name.
+# Upload is add-only over FTPS (explicit TLS, lftp): nothing on the server is ever
+# deleted, since /dodoc/ also archives older versions. Each file is sent as
+# "<name>.part" then renamed, so a half-uploaded file is never visible under its
+# real name. Files already on the server with the same size are skipped.
 #
 # Repository secrets:
-#   FILES_HOST         SFTP host, e.g. files.latelier-des-chercheurs.fr
-#   FILES_USER         SFTP user
-#   FILES_PASSWORD     SFTP password
-#   FILES_DIR          remote folder served as https://files.latelier-des-chercheurs.fr/dodoc/
-#   FILES_PORT         (optional) SFTP port, defaults to 22
-#   FILES_KNOWN_HOSTS  (optional, recommended) host key line(s) for known_hosts, from
-#                      `ssh-keyscan -p <port> <host>`; without it the key is fetched at
-#                      run time and trusted as is
+#   FILES_HOST      FTP host, e.g. ftp.example.com
+#   FILES_USER      FTP user
+#   FILES_PASSWORD  FTP password
+#   FILES_DIR       remote folder served as https://files.latelier-des-chercheurs.fr/dodoc/
+#   FILES_PORT      (optional) FTP port, defaults to 21 (secret or repository variable)
 
 name: Mirror release to files server
 
@@ -104,28 +102,11 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq lftp
 
-      - name: Trust files server host key
-        if: steps.release.outputs.skip != 'true'
-        env:
-          FILES_HOST: ${{ secrets.FILES_HOST }}
-          FILES_PORT: ${{ secrets.FILES_PORT }}
-          FILES_KNOWN_HOSTS: ${{ secrets.FILES_KNOWN_HOSTS }}
-        run: |
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          if [[ -n "$FILES_KNOWN_HOSTS" ]]; then
-            printf '%s\n' "$FILES_KNOWN_HOSTS" >> ~/.ssh/known_hosts
-          else
-            echo "::warning::FILES_KNOWN_HOSTS is not set, trusting the host key fetched now"
-            ssh-keyscan -p "${FILES_PORT:-22}" "$FILES_HOST" >> ~/.ssh/known_hosts
-          fi
-          chmod 600 ~/.ssh/known_hosts
-
       - name: Upload to files server
         if: steps.release.outputs.skip != 'true'
         env:
           FILES_HOST: ${{ secrets.FILES_HOST }}
-          FILES_PORT: ${{ secrets.FILES_PORT }}
+          FILES_PORT: ${{ secrets.FILES_PORT || vars.FILES_PORT }}
           FILES_USER: ${{ secrets.FILES_USER }}
           FILES_DIR: ${{ secrets.FILES_DIR }}
           # read by `open --env-password`, so it never appears on a command line
@@ -137,11 +118,39 @@ jobs:
               exit 1
             fi
           done
-          port="${FILES_PORT:-22}"
+          port="${FILES_PORT:-21}"
+          echo "Connecting to the files server with FTPS on port $port"
 
-          # one lftp session per call; any failing command makes lftp exit non-zero
-          lftp_run() {
-            lftp -c "set cmd:fail-exit yes; set net:max-retries 3; set net:reconnect-interval-base 5; set net:timeout 60; set sftp:auto-confirm no; open --env-password -u \"$FILES_USER\" -p $port sftp://$FILES_HOST; cd \"$FILES_DIR\"; $1"
+          # Runs the lftp commands read from stdin in one session, inside FILES_DIR
+          # (one connection per session: the host throttles rapid reconnections).
+          # Any failing command makes lftp exit non-zero.
+          lftp_session() {
+            {
+              echo "set cmd:fail-exit yes"
+              echo "set net:max-retries 3"
+              echo "set net:reconnect-interval-base 10"
+              echo "set net:timeout 60"
+              echo "set ftp:passive-mode yes"
+              echo "set ftp:ssl-force yes"
+              echo "set ftp:ssl-protect-data yes"
+              # the server does not send its Let's Encrypt intermediate certificate,
+              # so the chain cannot be verified here; the connection is still encrypted
+              echo "set ssl:verify-certificate no"
+              echo "open --env-password -u \"$FILES_USER\" -p $port ftp://$FILES_HOST"
+              echo "cd \"$FILES_DIR\""
+              cat
+            } > "$RUNNER_TEMP/session.lftp"
+            lftp -f "$RUNNER_TEMP/session.lftp"
+          }
+
+          # "size name" lines from `cls -1 --size --block-size=1` → sizes[name]=size
+          declare -A sizes
+          read_sizes() {
+            sizes=()
+            local size name
+            while read -r size name; do
+              [[ -n "$name" ]] && sizes["$name"]="$size"
+            done <<< "$1"
           }
 
           cd "$RUNNER_TEMP/release-files"
@@ -152,35 +161,58 @@ jobs:
             exit 1
           fi
 
-          summary=""
+          # session 1: what is already on the server
+          listing=$(echo "cls -1 --size --block-size=1" | lftp_session)
+          read_sizes "$listing"
+
+          script=""
+          to_send=()
+          declare -A status
           for f in "${files[@]}"; do
             local_size=$(stat -c %s "$f")
-            echo "→ $f ($local_size bytes)"
-
-            lftp_run "put \"$f\" -o \"$f.part\""
-
-            # SFTP rename may refuse to overwrite: if the file is already there
-            # (re-run), replace it — it is the same release file
-            if ! lftp_run "mv \"$f.part\" \"$f\"" 2>/dev/null; then
-              lftp_run "rm \"$f\"; mv \"$f.part\" \"$f\""
+            if [[ "${sizes[$f]:-}" == "$local_size" ]]; then
+              echo "= $f already on the server, skipped"
+              status["$f"]="already there"
+              continue
             fi
-
-            remote_size=$(lftp_run "cls -1 --size --block-size=1 \"$f\"" | awk 'NR==1 {print $1}')
-            if [[ "$remote_size" != "$local_size" ]]; then
-              echo "::error::$f: remote size '$remote_size' differs from local size $local_size"
-              exit 1
+            to_send+=("$f")
+            status["$f"]="sent"
+            script+="put \"$f\" -o \"$f.part\""$'\n'
+            # a different copy of this same file is there (e.g. an interrupted
+            # earlier run): FTP rename may refuse to overwrite it, so remove it first
+            if [[ -n "${sizes[$f]:-}" ]]; then
+              script+="rm \"$f\""$'\n'
             fi
-
-            summary+="$(numfmt --to=iec --suffix=B "$local_size")"$'\t'"$f"$'\n'
+            script+="mv \"$f.part\" \"$f\""$'\n'
           done
 
+          # session 2: upload, rename, then list the sent files to check their size
+          if (( ${#to_send[@]} > 0 )); then
+            check="cls -1 --size --block-size=1"
+            for f in "${to_send[@]}"; do check+=" \"$f\""; done
+            echo "↑ sending ${#to_send[@]} file(s)"
+            output=$(printf '%s%s\n' "$script" "$check" | lftp_session)
+            read_sizes "$output"
+            for f in "${to_send[@]}"; do
+              local_size=$(stat -c %s "$f")
+              if [[ "${sizes[$f]:-}" != "$local_size" ]]; then
+                echo "::error::$f: remote size '${sizes[$f]:-missing}' differs from local size $local_size"
+                exit 1
+              fi
+            done
+          fi
+
+          summary=""
+          for f in "${files[@]}"; do
+            summary+="$f"$'\t'"$(numfmt --to=iec --suffix=B "$(stat -c %s "$f")")"$'\t'"${status[$f]}"$'\n'
+          done
           echo
-          echo "Uploaded to $FILES_HOST:"
+          echo "Files on the server for ${{ steps.release.outputs.tag }}:"
           printf '%s' "$summary" | column -t -s $'\t'
           {
             echo "### Mirrored ${{ steps.release.outputs.tag }}"
             echo
-            echo "| File | Size |"
-            echo "| --- | --- |"
-            printf '%s' "$summary" | awk -F'\t' '{print "| " $2 " | " $1 " |"}'
+            echo "| File | Size | Status |"
+            echo "| --- | --- | --- |"
+            printf '%s' "$summary" | awk -F'\t' '{print "| " $1 " | " $2 " | " $3 " |"}'
           } >> "$GITHUB_STEP_SUMMARY"
