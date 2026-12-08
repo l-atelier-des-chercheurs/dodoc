@@ -1,0 +1,186 @@
+# Mirror the binaries of a published release to files.latelier-des-chercheurs.fr/dodoc/
+# (dodoc.fr download buttons point there, using the exact release file names).
+#
+# Runs when a release is published (electron-builder creates it as a draft, it is
+# published by hand), or by hand with a tag to retry / mirror an older release.
+# Pre-releases (flagged as such, or a tag containing "-") and drafts are skipped.
+#
+# Upload is add-only over SFTP (lftp): nothing on the server is ever deleted, since
+# /dodoc/ also archives older versions. Each file is sent as "<name>.part" then
+# renamed, so a half-uploaded file is never visible under its real name.
+#
+# Repository secrets:
+#   FILES_HOST         SFTP host, e.g. files.latelier-des-chercheurs.fr
+#   FILES_USER         SFTP user
+#   FILES_PASSWORD     SFTP password
+#   FILES_DIR          remote folder served as https://files.latelier-des-chercheurs.fr/dodoc/
+#   FILES_PORT         (optional) SFTP port, defaults to 22
+#   FILES_KNOWN_HOSTS  (optional, recommended) host key line(s) for known_hosts, from
+#                      `ssh-keyscan -p <port> <host>`; without it the key is fetched at
+#                      run time and trusted as is
+
+name: Mirror release to files server
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to mirror (e.g. v13.0.47)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-release-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Resolve release
+        id: release
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          if [[ ! "$TAG" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::Invalid tag: '$TAG'"
+            exit 1
+          fi
+          # same rule as the meta job in build.yml: semver pre-releases contain a dash
+          info=$(gh release view "$TAG" --json isPrerelease,isDraft --jq '"\(.isPrerelease) \(.isDraft)"')
+          read -r is_prerelease is_draft <<< "$info"
+          skip=false
+          if [[ "$is_prerelease" == "true" || "$TAG" == *-* ]]; then
+            echo "::notice::$TAG is a pre-release, nothing to mirror"
+            skip=true
+          elif [[ "$is_draft" == "true" ]]; then
+            echo "::notice::$TAG is still a draft, nothing to mirror"
+            skip=true
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
+      - name: Download release binaries
+        if: steps.release.outputs.skip != 'true'
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          dir="$RUNNER_TEMP/release-files"
+          mkdir -p "$dir"
+          patterns=(
+            "*-windows.exe"
+            "*-macos-intel.dmg"
+            "*-macos-arm.dmg"
+            "*-x86_64.AppImage"
+            "*-arm64.AppImage"
+            "*-armv7l.AppImage"
+            "*-amd64.deb"
+            "*-arm64.deb"
+          )
+          args=()
+          for p in "${patterns[@]}"; do args+=(--pattern "$p"); done
+          gh release download "$TAG" --dir "$dir" "${args[@]}"
+
+          shopt -s nullglob
+          for p in "${patterns[@]}"; do
+            matches=("$dir"/$p)
+            if (( ${#matches[@]} == 0 )); then
+              echo "::warning::No file matching $p in release $TAG"
+            fi
+          done
+          ls -l "$dir"
+
+      - name: Install lftp
+        if: steps.release.outputs.skip != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lftp
+
+      - name: Trust files server host key
+        if: steps.release.outputs.skip != 'true'
+        env:
+          FILES_HOST: ${{ secrets.FILES_HOST }}
+          FILES_PORT: ${{ secrets.FILES_PORT }}
+          FILES_KNOWN_HOSTS: ${{ secrets.FILES_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          if [[ -n "$FILES_KNOWN_HOSTS" ]]; then
+            printf '%s\n' "$FILES_KNOWN_HOSTS" >> ~/.ssh/known_hosts
+          else
+            echo "::warning::FILES_KNOWN_HOSTS is not set, trusting the host key fetched now"
+            ssh-keyscan -p "${FILES_PORT:-22}" "$FILES_HOST" >> ~/.ssh/known_hosts
+          fi
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Upload to files server
+        if: steps.release.outputs.skip != 'true'
+        env:
+          FILES_HOST: ${{ secrets.FILES_HOST }}
+          FILES_PORT: ${{ secrets.FILES_PORT }}
+          FILES_USER: ${{ secrets.FILES_USER }}
+          FILES_DIR: ${{ secrets.FILES_DIR }}
+          # read by `open --env-password`, so it never appears on a command line
+          LFTP_PASSWORD: ${{ secrets.FILES_PASSWORD }}
+        run: |
+          for v in FILES_HOST FILES_USER FILES_DIR LFTP_PASSWORD; do
+            if [[ -z "${!v}" ]]; then
+              echo "::error::Missing secret for $v"
+              exit 1
+            fi
+          done
+          port="${FILES_PORT:-22}"
+
+          # one lftp session per call; any failing command makes lftp exit non-zero
+          lftp_run() {
+            lftp -c "set cmd:fail-exit yes; set net:max-retries 3; set net:reconnect-interval-base 5; set net:timeout 60; set sftp:auto-confirm no; open --env-password -u \"$FILES_USER\" -p $port sftp://$FILES_HOST; cd \"$FILES_DIR\"; $1"
+          }
+
+          cd "$RUNNER_TEMP/release-files"
+          shopt -s nullglob
+          files=(*)
+          if (( ${#files[@]} == 0 )); then
+            echo "::error::No release binaries to upload"
+            exit 1
+          fi
+
+          summary=""
+          for f in "${files[@]}"; do
+            local_size=$(stat -c %s "$f")
+            echo "→ $f ($local_size bytes)"
+
+            lftp_run "put \"$f\" -o \"$f.part\""
+
+            # SFTP rename may refuse to overwrite: if the file is already there
+            # (re-run), replace it — it is the same release file
+            if ! lftp_run "mv \"$f.part\" \"$f\"" 2>/dev/null; then
+              lftp_run "rm \"$f\"; mv \"$f.part\" \"$f\""
+            fi
+
+            remote_size=$(lftp_run "cls -1 --size --block-size=1 \"$f\"" | awk 'NR==1 {print $1}')
+            if [[ "$remote_size" != "$local_size" ]]; then
+              echo "::error::$f: remote size '$remote_size' differs from local size $local_size"
+              exit 1
+            fi
+
+            summary+="$(numfmt --to=iec --suffix=B "$local_size")"$'\t'"$f"$'\n'
+          done
+
+          echo
+          echo "Uploaded to $FILES_HOST:"
+          printf '%s' "$summary" | column -t -s $'\t'
+          {
+            echo "### Mirrored ${{ steps.release.outputs.tag }}"
+            echo
+            echo "| File | Size |"
+            echo "| --- | --- |"
+            printf '%s' "$summary" | awk -F'\t' '{print "| " $2 " | " $1 " |"}'
+          } >> "$GITHUB_STEP_SUMMARY"
