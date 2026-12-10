@@ -851,9 +851,14 @@ export default {
     position: relative;
     width: 100%;
     height: 100%;
-    // scroll container clips print output to its first page
+
     @media screen {
+      // scroll only on screen: in print, overflow would clip the export to one page
       overflow: auto;
+    }
+    @media print {
+      height: auto;
+      overflow: visible;
     }
   }
 }

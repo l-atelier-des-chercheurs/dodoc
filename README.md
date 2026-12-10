@@ -93,6 +93,15 @@ GitHub also attaches the source code archives (zip and tar.gz) to every release 
 
 Download the latest release from the [release page](https://github.com/l-atelier-des-chercheurs/dodoc/releases).
 
+**macOS** ships two signed DMGs — use the one that matches your Mac:
+
+| File | For |
+|------|-----|
+| `dodoc-*-macos-arm.dmg` | **Apple Silicon** (M1, M2, M3, M4, …) |
+| `dodoc-*-macos-intel.dmg` | **Intel** Macs (x86_64, typically sold before late 2020) |
+
+Not sure which you have? **Apple menu → About This Mac**: a **Chip** line means Apple Silicon (`arm`); a **Processor** line (e.g. “Intel Core i5”) means Intel. Apple Silicon Macs can run the Intel build via Rosetta, but the ARM build is native and recommended. Intel Macs **cannot** run the ARM build.
+
 ## Method 2 — the long way
 
 See https://forum.latelier-des-chercheurs.fr/t/installer-do-doc-en-mode-developpement/426
