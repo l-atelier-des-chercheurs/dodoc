@@ -43,32 +43,30 @@ module.exports = function (options) {
   function resetStateToDefault() {
     const displayBounds = screen.getPrimaryDisplay().bounds;
 
+    // no x/y: BrowserWindow centers itself on the primary display
     state = {
       width: config.defaultWidth || 800,
       height: config.defaultHeight || 600,
-      x: 0,
-      y: 0,
       displayBounds,
     };
   }
 
-  function windowWithinBounds(bounds) {
-    return (
-      state.x >= bounds.x &&
-      state.y >= bounds.y &&
-      state.x + state.width <= bounds.x + bounds.width &&
-      state.y + state.height <= bounds.y + bounds.height
-    );
-  }
+  // A window is reachable when enough of it, title bar included, sits inside
+  // a display's work area for the user to grab it and drag it back.
+  function isReachable({ x, y, width, height }) {
+    const MIN_VISIBLE_WIDTH = 100;
+    const MIN_VISIBLE_HEIGHT = 50;
+    // Windows reports a few px of invisible border outside the work area
+    const BORDER_TOLERANCE = 16;
 
-  function ensureWindowVisibleOnSomeDisplay() {
-    const visible = screen.getAllDisplays().some((display) => {
-      return windowWithinBounds(display.bounds);
+    return screen.getAllDisplays().some(({ workArea: area }) => {
+      const visible_width =
+        Math.min(x + width, area.x + area.width) - Math.max(x, area.x);
+      const title_bar_inside =
+        y >= area.y - BORDER_TOLERANCE &&
+        y <= area.y + area.height - MIN_VISIBLE_HEIGHT;
+      return visible_width >= MIN_VISIBLE_WIDTH && title_bar_inside;
     });
-
-    if (!visible) {
-      return resetStateToDefault();
-    }
   }
 
   function validateState() {
@@ -79,9 +77,23 @@ module.exports = function (options) {
       return;
     }
 
-    if (hasBounds() && state.displayBounds) {
-      ensureWindowVisibleOnSomeDisplay();
+    // also checks states saved without displayBounds, and resets maximized /
+    // fullscreen windows whose display is gone
+    if (hasBounds() && !isReachable(state)) {
+      resetStateToDefault();
     }
+  }
+
+  // Safety net once the window exists: screens, scaling or a stale state can
+  // still leave it minimized or out of view, with no way for the user to get
+  // it back.
+  function ensureVisible(win) {
+    try {
+      if (win.isMinimized()) win.restore();
+      if (!win.isMaximized() && !win.isFullScreen()) {
+        if (!isReachable(win.getBounds())) win.center();
+      }
+    } catch (err) {}
   }
 
   function updateState(win) {
@@ -139,6 +151,8 @@ module.exports = function (options) {
     if (config.fullScreen && state.isFullScreen) {
       win.setFullScreen(true);
     }
+    ensureVisible(win);
+    win.once("ready-to-show", () => ensureVisible(win));
     win.on("resize", stateChangeHandler);
     win.on("move", stateChangeHandler);
     win.on("close", closeHandler);
