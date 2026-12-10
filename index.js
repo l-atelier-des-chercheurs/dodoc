@@ -3,7 +3,9 @@ const packagejson = require("./package.json");
 const requiredNodeVersion = packagejson.engines?.node;
 const currentNodeVersion = process.version;
 
-if (requiredNodeVersion) {
+// Electron embeds its own Node, set by the Electron version: skip the check
+// there, or the desktop app quits silently before opening any window.
+if (requiredNodeVersion && !process.versions.electron) {
   // Normalize versions for comparison (remove 'v' prefix and any non-version characters)
   const requiredVersion = requiredNodeVersion.replace(/[^0-9.]/g, "");
   const currentVersion = currentNodeVersion.replace(/^v/, "");
