@@ -10,6 +10,12 @@
 # "<name>.part" then renamed, so a half-uploaded file is never visible under its
 # real name. Files already on the server with the same size are skipped.
 #
+# Once every binary is on the server with the right size, latest.json is written
+# next to them (version, tag, release url, date, file names and sizes in bytes):
+# dodoc.fr reads it to show the current version and its download links. It is only
+# written when the tag is the latest published release on GitHub, so running this
+# workflow by hand on an older tag never moves the site back.
+#
 # Repository secrets:
 #   FILES_HOST      FTP host, e.g. ftp.example.com
 #   FILES_USER      FTP user
@@ -164,6 +170,9 @@ jobs:
           # session 1: what is already on the server
           listing=$(echo "cls -1 --size --block-size=1" | lftp_session)
           read_sizes "$listing"
+          # sizes[] is overwritten by session 2, keep this for session 3
+          had_manifest=false
+          [[ -n "${sizes[latest.json]:-}" ]] && had_manifest=true
 
           script=""
           to_send=()
@@ -216,3 +225,42 @@ jobs:
             echo "| --- | --- | --- |"
             printf '%s' "$summary" | awk -F'\t' '{print "| " $1 " | " $2 " | " $3 " |"}'
           } >> "$GITHUB_STEP_SUMMARY"
+
+          # latest.json, only for the latest published release (checked now, after
+          # the upload, in case a newer release was published in the meantime)
+          tag="${{ steps.release.outputs.tag }}"
+          latest_tag=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name 2>/dev/null || true)
+          if [[ "$latest_tag" != "$tag" ]]; then
+            echo "::notice::$tag is not the latest release (${latest_tag:-none}), latest.json left unchanged"
+            echo $'\n'"latest.json left unchanged: $tag is not the latest release (${latest_tag:-none})." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # a plain assignment, so that a gh failure stops the step
+          release_json=$(gh release view "$tag" --json url,publishedAt)
+          manifest="$RUNNER_TEMP/latest.json"
+          for f in "${files[@]}"; do
+            jq -n --arg name "$f" --argjson size "$(stat -c %s "$f")" '{name: $name, size: $size}'
+          done | jq -s \
+            --arg version "${tag#v}" \
+            --arg tag "$tag" \
+            --argjson release "$release_json" \
+            '{version: $version, tag: $tag, release_url: $release.url, published_at: $release.publishedAt, files: .}' \
+            > "$manifest"
+          cat "$manifest"
+
+          # session 3: latest.json, sent as .part then renamed like the binaries
+          manifest_script="put \"$manifest\" -o latest.json.part"$'\n'
+          if [[ "$had_manifest" == true ]]; then
+            manifest_script+="rm latest.json"$'\n'
+          fi
+          manifest_script+="mv latest.json.part latest.json"$'\n'
+          manifest_script+="cls -1 --size --block-size=1 latest.json"
+          echo "↑ sending latest.json"
+          output=$(printf '%s\n' "$manifest_script" | lftp_session)
+          read_sizes "$output"
+          if [[ "${sizes[latest.json]:-}" != "$(stat -c %s "$manifest")" ]]; then
+            echo "::error::latest.json: remote size '${sizes[latest.json]:-missing}' differs from local size $(stat -c %s "$manifest")"
+            exit 1
+          fi
+          echo $'\n'"latest.json updated to $tag." >> "$GITHUB_STEP_SUMMARY"
