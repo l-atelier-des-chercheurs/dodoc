@@ -57,9 +57,9 @@ export default {
         loading: false,
         error: false,
       },
-      fetch_url:
-        "https://latelier-des-chercheurs.fr/appversions/dodoc.json?lang=" +
-        this.$i18n.locale,
+      // written by .github/workflows/mirror-release.yml, only for the latest
+      // stable release, once all its binaries are on the files server
+      fetch_url: "https://files.latelier-des-chercheurs.fr/dodoc/latest.json",
     };
   },
   mounted() {
@@ -134,7 +134,9 @@ export default {
           throw new Error(`HTTP error! status: ${response.status}`);
         }
         const data = await response.json();
-        this.latest_version_info.version = data.latest_stable_version || "N/A";
+        if (typeof data.version !== "string" || !data.version)
+          throw new Error("No version in latest.json");
+        this.latest_version_info.version = data.version;
       } catch (error) {
         console.error("Error fetching latest version:", error);
         this.latest_version_info.error = true;
