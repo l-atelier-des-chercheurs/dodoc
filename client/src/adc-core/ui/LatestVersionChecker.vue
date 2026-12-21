@@ -32,6 +32,21 @@
               })
             "
           ></span>
+          <div v-if="download_file" class="u-spacingTop">
+            <button
+              type="button"
+              class="u-button u-button_bleumarine u-button_small"
+              @click="downloadUpdate"
+            >
+              <b-icon icon="download" />
+              {{
+                $t("download_version", {
+                  version: latest_version_info.version,
+                  size: formatBytes(download_file.size),
+                })
+              }}
+            </button>
+          </div>
         </template>
         <template v-else>
           <b-icon icon="info-circle-fill" />&nbsp;
@@ -52,8 +67,11 @@ export default {
   data() {
     return {
       is_checking: false,
+      // { platform, arch, appimage }, from the desktop app's preload only
+      runtime: null,
       latest_version_info: {
         version: null,
+        files: [],
         loading: false,
         error: false,
       },
@@ -85,6 +103,32 @@ export default {
           this.current_version,
           this.latest_version_info.version
         ) < 0
+      );
+    },
+    // the update's binary for this machine, when it can simply replace the
+    // installed app: only in the desktop app's own window (the machine running
+    // the app is the one that matters, not a remote browser's), and within the
+    // same major version (a new major goes through dodoc.fr)
+    download_file() {
+      if (!this.isNewerVersionAvailable) return false;
+      const runtime = this.runtime;
+      if (!runtime) return false;
+
+      const major = (v) => parseInt(v, 10);
+      if (
+        major(this.current_version) !== major(this.latest_version_info.version)
+      )
+        return false;
+
+      const suffix = this.getDownloadSuffix(runtime);
+      if (!suffix) return false;
+      return (
+        this.latest_version_info.files.find(
+          (f) =>
+            typeof f?.name === "string" &&
+            f.name.endsWith(suffix) &&
+            Number.isFinite(f.size)
+        ) || false
       );
     },
     isRunningNewerVersion() {
@@ -119,11 +163,44 @@ export default {
       // alpha.2 < alpha.10 < beta.0
       return pa.pre.localeCompare(pb.pre, "en", { numeric: true });
     },
+    // same suffixes as the binaries mirrored by .github/workflows/mirror-release.yml
+    getDownloadSuffix({ platform, arch, appimage }) {
+      if (platform === "win32") return "-windows.exe";
+      if (platform === "darwin")
+        return arch === "arm64" ? "-macos-arm.dmg" : "-macos-intel.dmg";
+      if (platform === "linux") {
+        // the same kind of package as the one installed
+        const suffixes = {
+          x64: { appimage: "-x86_64.AppImage", deb: "-amd64.deb" },
+          arm64: { appimage: "-arm64.AppImage", deb: "-arm64.deb" },
+          arm: { appimage: "-armv7l.AppImage" },
+        }[arch];
+        return suffixes?.[appimage ? "appimage" : "deb"] || null;
+      }
+      return null;
+    },
+    async getRuntime() {
+      if (typeof window.electronAPI?.getRuntime !== "function") return null;
+      try {
+        return (await window.electronAPI.getRuntime()) || null;
+      } catch (err) {
+        return null;
+      }
+    },
+    downloadUpdate() {
+      const url = new URL(
+        encodeURIComponent(this.download_file.name),
+        this.fetch_url
+      ).href;
+      // opened in the default browser, which downloads it
+      window.electronAPI.send("toMain", { type: "open_external", url });
+    },
     async checkLatestVersion() {
       this.is_checking = true;
       this.latest_version_info.loading = true;
       this.latest_version_info.error = false;
       this.latest_version_info.version = null;
+      this.latest_version_info.files = [];
 
       try {
         const response = await fetch(this.fetch_url, {
@@ -137,6 +214,10 @@ export default {
         if (typeof data.version !== "string" || !data.version)
           throw new Error("No version in latest.json");
         this.latest_version_info.version = data.version;
+        this.latest_version_info.files = Array.isArray(data.files)
+          ? data.files
+          : [];
+        this.runtime = await this.getRuntime();
       } catch (error) {
         console.error("Error fetching latest version:", error);
         this.latest_version_info.error = true;

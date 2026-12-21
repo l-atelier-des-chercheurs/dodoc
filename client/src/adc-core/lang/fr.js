@@ -1800,6 +1800,7 @@ export default {
     "Impossible de récupérer la dernière version disponible. Veuillez vous rendre sur <a href='https://dodoc.fr' target='_blank'>dodoc.fr</a>.",
   update_available_go_to_dodocfr:
     "Une mise à jour est disponible (version {version}). Rendez-vous sur <a href='https://dodoc.fr' target='_blank'>dodoc.fr</a> pour la télécharger.",
+  download_version: "Télécharger la version {version} ({size})",
   up_to_date: "Vous utilisez la dernière version",
   running_newer_version:
     "Vous utilisez une version plus récente que la dernière version disponible ({version}).",
