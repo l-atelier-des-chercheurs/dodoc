@@ -37,6 +37,14 @@
     "node": "^24.22.1",
     "npm": "*"
   },
+  "allowScripts": {
+    "ffmpeg-static": true,
+    "@derhuerst/ffprobe-static": true,
+    "sharp": true,
+    "puppeteer": true,
+    "fast-folder-size": true,
+    "bufferutil": true
+  },
   "dependencies": {
     "adc-core": "git+https://github.com/l-atelier-des-chercheurs/adc-core.git#semver:^0.2.16"
   }
